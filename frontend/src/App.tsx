@@ -30,6 +30,29 @@ type SubmissionForm = { nome_grupo: string; id_categoria: string; descricao_grup
 type SortMode = 'recentes' | 'votados' | 'membros' | 'acessados';
 
 const formatCount = (value: number) => new Intl.NumberFormat('pt-BR').format(value);
+const currentMonthYearFormatter = new Intl.DateTimeFormat('pt-BR', {
+  month: 'long',
+  year: 'numeric',
+  timeZone: 'America/Sao_Paulo',
+});
+
+function getCurrentMonthYear() {
+  return currentMonthYearFormatter.format(new Date());
+}
+
+function useCurrentMonthYear() {
+  const [currentMonthYear, setCurrentMonthYear] = useState(getCurrentMonthYear);
+
+  useEffect(() => {
+    const intervalId = window.setInterval(() => {
+      setCurrentMonthYear(getCurrentMonthYear());
+    }, 60_000);
+
+    return () => window.clearInterval(intervalId);
+  }, []);
+
+  return currentMonthYear;
+}
 
 function formatMonthYear(value: string | null) {
   if (!value) return '';
@@ -776,6 +799,7 @@ function LandingPage() {
   const { categorySlug = '' } = useParams();
   const location = useLocation();
   const navigate = useNavigate();
+  const currentMonthYear = useCurrentMonthYear();
   const [groups, setGroups] = useState<PublicGroup[]>(() => (initialData.groups || []).map(normalizePublicGroup));
   const [categories, setCategories] = useState<PublicCategory[]>(() => initialData.categories || []);
   const [stats, setStats] = useState<PublicStats>(() => initialData.stats || { totalGroups: 0, totalMembers: 0, totalCategories: 0, totalAccesses: 0 });
@@ -943,8 +967,7 @@ function LandingPage() {
         <section className="groups-section" id="groups">
           <div className="groups-content">
             <h2>{isCategoryPage ? `Grupos de ${categoryLabel} no Telegram` : 'Diversos grupos de putaria no Telegram'}</h2>
-            <p>
-Explore os melhores grupos de porno, putaria, amadoras e muito mais no Telegram. Atualizado em setembro de 2026.</p>
+            <p>Explore os melhores grupos de porno, putaria, amadoras e muito mais no Telegram. Atualizado em {currentMonthYear}.</p>
             <div className="group-tools">
               <label className="group-search">
                 <Search aria-hidden="true" size={19} />
