@@ -510,6 +510,11 @@ main {
   -webkit-line-clamp: 2;
 }
 
+.group-card-age {
+  color: var(--accent);
+  font-weight: 750;
+}
+
 .group-tags {
   display: flex;
   flex-wrap: wrap;

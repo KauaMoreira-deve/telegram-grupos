@@ -35,6 +35,41 @@ const currentMonthYearFormatter = new Intl.DateTimeFormat('pt-BR', {
   year: 'numeric',
   timeZone: 'America/Sao_Paulo',
 });
+const brazilianCalendarDateFormatter = new Intl.DateTimeFormat('en-US', {
+  year: 'numeric',
+  month: '2-digit',
+  day: '2-digit',
+  timeZone: 'America/Sao_Paulo',
+});
+
+function formatGroupCreationAge(value: string | null) {
+  const dateParts = value?.match(/^(\d{4})-(\d{2})-(\d{2})/);
+  if (!dateParts) return null;
+
+  const [, year, month, day] = dateParts;
+  const createdDay = Date.UTC(Number(year), Number(month) - 1, Number(day));
+  if (!Number.isFinite(createdDay)) return null;
+
+  const todayParts = brazilianCalendarDateFormatter
+    .formatToParts(new Date())
+    .reduce<Record<string, string>>((parts, part) => {
+      if (part.type !== 'literal') parts[part.type] = part.value;
+      return parts;
+    }, {});
+  const today = Date.UTC(Number(todayParts.year), Number(todayParts.month) - 1, Number(todayParts.day));
+  const daysSinceCreation = Math.max(0, Math.floor((today - createdDay) / 86_400_000));
+
+  if (daysSinceCreation === 0) return 'Criado hoje';
+  if (daysSinceCreation < 30) return `Há ${daysSinceCreation} ${daysSinceCreation === 1 ? 'dia' : 'dias'}`;
+
+  const monthsSinceCreation = Math.floor(daysSinceCreation / 30);
+  if (daysSinceCreation < 365) {
+    return `Há ${monthsSinceCreation} ${monthsSinceCreation === 1 ? 'mês' : 'meses'}`;
+  }
+
+  const yearsSinceCreation = Math.floor(daysSinceCreation / 365);
+  return `Há ${yearsSinceCreation} ${yearsSinceCreation === 1 ? 'ano' : 'anos'}`;
+}
 
 function getCurrentMonthYear() {
   return currentMonthYearFormatter.format(new Date());
@@ -580,12 +615,21 @@ function PublicLayout() {
 }
 
 function GroupCardContent({ group, linkNameToDetails = false }: { group: PublicGroup; linkNameToDetails?: boolean }) {
+  const creationAge = formatGroupCreationAge(group.createdAtIso);
+
   return (
     <>
       <img alt={`Imagem do grupo ${group.name}`} className="group-image" decoding="async" loading="lazy" referrerPolicy="no-referrer" src={group.image || imagemGrupos} />
       <div className="group-card-content">
         <h3>{linkNameToDetails ? <Link className="group-card-link" to={groupPath(group)}>{group.name}</Link> : group.name}</h3>
-        <p>{group.description}</p>
+        <p>
+          {creationAge && (
+            <time className="group-card-age" dateTime={group.createdAtIso || undefined}>
+              {creationAge} —{' '}
+            </time>
+          )}
+          {group.description}
+        </p>
         <GroupTags group={group} limit={3} showCategory={false} />
       </div>
     </>
