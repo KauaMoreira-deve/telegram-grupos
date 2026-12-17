@@ -119,7 +119,7 @@ async function refreshStaleMemberCounts(groupId = null) {
       parameters.push(groupId);
     }
 
-    const [groups] = await conexao.query(
+    const [groups] = await conexao.execute(
       `SELECT g.id_grupo AS id, g.link_telegram AS link
        FROM tbl_grupo_telegram g
        WHERE g.status_grupo = 'ativo'
@@ -134,9 +134,9 @@ async function refreshStaleMemberCounts(groupId = null) {
       try {
         const members = await fetchTelegramMemberCount(group.link);
         if (members === null) {
-          await conexao.query('UPDATE tbl_grupo_telegram SET data_atualizacao_membros = NOW() WHERE id_grupo = ?', [group.id]);
+          await conexao.execute('UPDATE tbl_grupo_telegram SET data_atualizacao_membros = NOW() WHERE id_grupo = ?', [group.id]);
         } else {
-          await conexao.query(
+          await conexao.execute(
             'UPDATE tbl_grupo_telegram SET quantidade_membros = ?, data_atualizacao_membros = NOW() WHERE id_grupo = ?',
             [members, group.id],
           );
@@ -249,7 +249,7 @@ export const getSitemap = async (_req, res) => {
 };
 
 export async function findPublicGroup(groupId) {
-  const [groups] = await conexao.query(
+  const [groups] = await conexao.execute(
       `SELECT ${publicGroupFields}
        FROM tbl_grupo_telegram g
        JOIN tbl_categoria c ON c.id_categoria = g.id_categoria
@@ -397,7 +397,7 @@ export const createGroupSubmission = async (req, res) => {
   const connection = await conexao.getConnection();
   try {
     await connection.beginTransaction();
-    const [[category]] = await connection.query(
+    const [[category]] = await connection.execute(
       "SELECT id_categoria FROM tbl_categoria WHERE id_categoria = ? AND status_categoria = 'ativo' FOR UPDATE",
       [submission.id_categoria],
     );
@@ -406,7 +406,7 @@ export const createGroupSubmission = async (req, res) => {
       return res.status(400).json({ erro: 'Selecione uma categoria ativa.' });
     }
 
-    const [[existing]] = await connection.query(
+    const [[existing]] = await connection.execute(
       `SELECT 1 AS found
        FROM tbl_grupo_telegram WHERE link_telegram = ?
        UNION ALL
@@ -420,7 +420,7 @@ export const createGroupSubmission = async (req, res) => {
       return res.status(409).json({ erro: 'Este grupo ja esta cadastrado ou aguardando analise.' });
     }
 
-    const [result] = await connection.query(
+    const [result] = await connection.execute(
       `INSERT INTO tbl_solicitacao_grupo
        (id_categoria, nome_grupo, descricao_grupo, link_telegram, nome_contato, email_contato)
        VALUES (?, ?, ?, ?, ?, ?)`,
@@ -446,10 +446,10 @@ export const createGroupSubmission = async (req, res) => {
 
 export const registerGroupAccess = async (req, res) => {
   try {
-    const [group] = await conexao.query("SELECT id_grupo FROM tbl_grupo_telegram WHERE id_grupo = ? AND status_grupo = 'ativo'", [req.params.id]);
+    const [group] = await conexao.execute("SELECT id_grupo FROM tbl_grupo_telegram WHERE id_grupo = ? AND status_grupo = 'ativo'", [req.params.id]);
     if (!group.length) return res.status(404).json({ erro: 'Grupo não encontrado.' });
     const visitorId = normalize(req.query.visitorId);
-    await conexao.query('INSERT INTO tbl_acesso_grupo (id_grupo, identificador_visitante) VALUES (?, ?)', [req.params.id, /^[a-zA-Z0-9-]{16,64}$/.test(visitorId) ? visitorId : null]);
+    await conexao.execute('INSERT INTO tbl_acesso_grupo (id_grupo, identificador_visitante) VALUES (?, ?)', [req.params.id, /^[a-zA-Z0-9-]{16,64}$/.test(visitorId) ? visitorId : null]);
     res.status(201).json({ mensagem: 'Acesso registrado.' });
   } catch (error) {
     logControllerError(error);
@@ -464,17 +464,17 @@ export const registerGroupLike = async (req, res) => {
   }
 
   try {
-    const [groups] = await conexao.query(
+    const [groups] = await conexao.execute(
       "SELECT id_grupo FROM tbl_grupo_telegram WHERE id_grupo = ? AND status_grupo = 'ativo'",
       [req.params.id],
     );
     if (!groups.length) return res.status(404).json({ erro: 'Grupo nao encontrado.' });
 
-    const [result] = await conexao.query(
+    const [result] = await conexao.execute(
       'INSERT IGNORE INTO tbl_curtida_grupo (id_grupo, identificador_visitante) VALUES (?, ?)',
       [req.params.id, visitorId],
     );
-    const [[count]] = await conexao.query(
+    const [[count]] = await conexao.execute(
       'SELECT COUNT(*) AS likes FROM tbl_curtida_grupo WHERE id_grupo = ?',
       [req.params.id],
     );
@@ -493,13 +493,13 @@ export const getGroupLikeStatus = async (req, res) => {
   }
 
   try {
-    const [[group]] = await conexao.query(
+    const [[group]] = await conexao.execute(
       "SELECT id_grupo FROM tbl_grupo_telegram WHERE id_grupo = ? AND status_grupo = 'ativo'",
       [req.params.id],
     );
     if (!group) return res.status(404).json({ erro: 'Grupo nao encontrado.' });
 
-    const [[status]] = await conexao.query(
+    const [[status]] = await conexao.execute(
       `SELECT COUNT(*) AS likes,
         COALESCE(MAX(identificador_visitante = ?), 0) AS liked
        FROM tbl_curtida_grupo

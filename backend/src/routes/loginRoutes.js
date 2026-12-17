@@ -42,7 +42,7 @@ router.post('/login', noStore, loginLimiter, async (req, res) => {
   }
 
   try {
-    const [users] = await conexao.query(
+    const [users] = await conexao.execute(
       `SELECT id_usuario, nome_usuario, email_usuario, senha_usuario, status_usuario, papel_usuario
        FROM tbl_usuario
        WHERE email_usuario = ? AND status_usuario = 'ativo'

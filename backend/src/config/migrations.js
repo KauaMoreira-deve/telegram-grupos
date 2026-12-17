@@ -24,7 +24,7 @@ function sqlStatements(source) {
  * Verifica se um índice existe em uma tabela.
  */
 async function indexExists(connection, tableName, indexName) {
-  const [rows] = await connection.query(
+  const [rows] = await connection.execute(
     `SELECT COUNT(*) AS cnt
      FROM information_schema.statistics
      WHERE table_schema = DATABASE()
@@ -39,7 +39,7 @@ async function indexExists(connection, tableName, indexName) {
  * Verifica se uma coluna existe em uma tabela.
  */
 async function columnExists(connection, tableName, columnName) {
-  const [rows] = await connection.query(
+  const [rows] = await connection.execute(
     `SELECT COUNT(*) AS cnt
      FROM information_schema.columns
      WHERE table_schema = DATABASE()
@@ -54,7 +54,7 @@ async function columnExists(connection, tableName, columnName) {
  * Verifica se uma foreign key existe em uma tabela.
  */
 async function foreignKeyExists(connection, tableName, constraintName) {
-  const [rows] = await connection.query(
+  const [rows] = await connection.execute(
     `SELECT COUNT(*) AS cnt
      FROM information_schema.table_constraints
      WHERE table_schema = DATABASE()
@@ -249,7 +249,7 @@ export async function runMigrations() {
       for (const statement of sqlStatements(source)) {
         await executeMigrationStatement(connection, statement, file);
       }
-      await connection.query(
+      await connection.execute(
         "INSERT INTO schema_migrations (migration) VALUES (?)",
         [file],
       );

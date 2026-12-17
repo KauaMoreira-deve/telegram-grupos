@@ -116,7 +116,7 @@ test('falha em uma consulta do sitemap retorna 503 temporário sem XML parcial',
 function mockPublicReads() {
   const queries = [];
   let totalGroups = 1;
-  mock.method(conexao, 'query', async (sql) => {
+  const mockQuery = async (sql) => {
     queries.push(sql);
     assert.match(sql.trim(), /^SELECT\b/, 'SSR não escreve no banco');
     assert.doesNotMatch(sql, /LIMIT 12/, 'SSR não consulta grupos para atualizar membros');
@@ -128,7 +128,9 @@ function mockPublicReads() {
     if (/headline_categoria AS headline/.test(sql)) return [[category], []];
     if (/g\.id_grupo AS id/.test(sql)) return [[group], []];
     throw new Error('Consulta inesperada.');
-  });
+  };
+  mock.method(conexao, 'query', mockQuery);
+  mock.method(conexao, 'execute', mockQuery);
   return { queries, changeTotal(value) { totalGroups = value; } };
 }
 
@@ -170,14 +172,16 @@ test('invalidação administrativa atualiza os loaders compartilhados sem espera
 
 test('API de grupos preserva a consulta habitual de atualização de membros', async () => {
   let refreshQueries = 0;
-  mock.method(conexao, 'query', async (sql) => {
+  const mockQuery = async (sql) => {
     if (/LIMIT 12/.test(sql)) {
       refreshQueries += 1;
       return [[], []];
     }
     assert.match(sql.trim(), /^SELECT\b/);
     return [[group], []];
-  });
+  };
+  mock.method(conexao, 'query', mockQuery);
+  mock.method(conexao, 'execute', mockQuery);
   const response = responseRecorder();
   await getPublicGroups({}, response);
   assert.equal(refreshQueries, 1);
@@ -188,7 +192,7 @@ test('API de grupos preserva a consulta habitual de atualização de membros', a
 test('API agenda atualização de membros após cache preenchido pelo SSR e limita repetições', async () => {
   let refreshQueries = 0;
   let catalogQueries = 0;
-  mock.method(conexao, 'query', async (sql) => {
+  const mockQuery = async (sql) => {
     assert.match(sql.trim(), /^SELECT\b/);
     if (/LIMIT 12/.test(sql)) {
       refreshQueries += 1;
@@ -196,7 +200,9 @@ test('API agenda atualização de membros após cache preenchido pelo SSR e limi
     }
     catalogQueries += 1;
     return [[group], []];
-  });
+  };
+  mock.method(conexao, 'query', mockQuery);
+  mock.method(conexao, 'execute', mockQuery);
 
   await loadPublicGroups({ refreshMembers: false });
   assert.equal(refreshQueries, 0, 'SSR preenche somente o catálogo');

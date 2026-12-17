@@ -28,12 +28,14 @@ const groupRow = {
 };
 
 function mockDatabase({ fail = false } = {}) {
-  mock.method(conexao, 'query', async (sql, params = []) => {
+  const mockQuery = async (sql, params = []) => {
     if (fail) throw Object.assign(new Error('falha simulada'), { code: 'ECONNREFUSED' });
     if (/headline_categoria AS headline/.test(sql)) return [[categoryRow], []];
     if (/WHERE g\.id_grupo = \?/.test(sql)) return [String(params[0]) === String(groupRow.id) ? [groupRow] : [], []];
     throw new Error(`Consulta não prevista no teste: ${sql}`);
-  });
+  };
+  mock.method(conexao, 'query', mockQuery);
+  mock.method(conexao, 'execute', mockQuery);
 }
 
 afterEach(() => {

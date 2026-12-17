@@ -63,7 +63,7 @@ after(async () => {
 function mockPublicDatabase(rows = groups) {
   const queries = [];
   const network = mock.method(globalThis, 'fetch', async () => { throw new Error('SSR não deve iniciar requisições externas.'); });
-  mock.method(conexao, 'query', async (sql, params = []) => {
+  const mockQuery = async (sql, params = []) => {
     queries.push(sql);
     assert.match(sql.trim(), /^SELECT\b/, 'renderização pública não escreve no banco');
     assert.doesNotMatch(sql, /LIMIT 12/, 'renderização não inicia sincronização de membros');
@@ -76,7 +76,9 @@ function mockPublicDatabase(rows = groups) {
     if (/SELECT DISTINCT h\.nome_hashtag/.test(sql)) return [[{ name: 'teste' }], []];
     if (/g\.id_grupo AS id/.test(sql)) return [rows, []];
     throw new Error('Consulta não prevista no teste SSR.');
-  });
+  };
+  mock.method(conexao, 'query', mockQuery);
+  mock.method(conexao, 'execute', mockQuery);
   return { queries, network };
 }
 

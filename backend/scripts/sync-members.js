@@ -14,7 +14,7 @@ try {
         continue;
       }
 
-      await conexao.query(
+      await conexao.execute(
         'UPDATE tbl_grupo_telegram SET quantidade_membros = ?, data_atualizacao_membros = NOW() WHERE id_grupo = ?',
         [members, group.id_grupo],
       );

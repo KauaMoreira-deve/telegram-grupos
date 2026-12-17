@@ -43,7 +43,7 @@ export function normalizePopunderSettings(body) {
 
 export function getPopunderSettings() {
   return cached('settings:popunder', 30_000, async () => {
-    const [[row]] = await conexao.query(
+    const [[row]] = await conexao.execute(
       'SELECT valor_configuracao AS value FROM tbl_configuracao WHERE chave_configuracao = ?',
       [POPUNDER_KEY],
     );
@@ -57,7 +57,7 @@ export function getPopunderSettings() {
 }
 
 export async function savePopunderSettings(settings) {
-  await conexao.query(
+  await conexao.execute(
     `INSERT INTO tbl_configuracao (chave_configuracao, valor_configuracao) VALUES (?, ?)
      ON DUPLICATE KEY UPDATE valor_configuracao = VALUES(valor_configuracao)`,
     [POPUNDER_KEY, JSON.stringify(settings)],

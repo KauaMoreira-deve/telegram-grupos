@@ -66,7 +66,7 @@ export async function requireAuth(req, res, next) {
       return res.status(401).json({ erro: 'Sua sessão expirou. Entre novamente.' });
     }
 
-    const [users] = await conexao.query(
+    const [users] = await conexao.execute(
       `SELECT id_usuario AS id, nome_usuario AS nome, email_usuario AS email,
         status_usuario AS status, papel_usuario AS role
        FROM tbl_usuario

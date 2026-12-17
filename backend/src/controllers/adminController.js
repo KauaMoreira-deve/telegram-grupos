@@ -21,26 +21,28 @@ function normalizeHashtags(value) {
 }
 
 async function saveGroupHashtags(groupId, hashtags) {
-  await conexao.query("DELETE FROM tbl_grupo_hashtag WHERE id_grupo = ?", [
+  await conexao.execute("DELETE FROM tbl_grupo_hashtag WHERE id_grupo = ?", [
     groupId,
   ]);
   if (!hashtags.length) return;
 
   for (const hashtag of hashtags) {
-    await conexao.query(
+    await conexao.execute(
       "INSERT INTO tbl_hashtag (nome_hashtag) VALUES (?) ON DUPLICATE KEY UPDATE nome_hashtag = VALUES(nome_hashtag)",
       [hashtag],
     );
   }
 
   const placeholders = hashtags.map(() => "?").join(", ");
-  const [rows] = await conexao.query(
+  const [rows] = await conexao.execute(
     `SELECT id_hashtag FROM tbl_hashtag WHERE nome_hashtag IN (${placeholders})`,
     hashtags,
   );
-  await conexao.query(
-    "INSERT INTO tbl_grupo_hashtag (id_grupo, id_hashtag) VALUES ?",
-    [rows.map(({ id_hashtag: hashtagId }) => [groupId, hashtagId])],
+  const hashtagLinks = rows.map(({ id_hashtag: hashtagId }) => [groupId, hashtagId]);
+  const values = hashtagLinks.map(() => "(?, ?)").join(", ");
+  await conexao.execute(
+    `INSERT INTO tbl_grupo_hashtag (id_grupo, id_hashtag) VALUES ${values}`,
+    hashtagLinks.flat(),
   );
 }
 
@@ -101,8 +103,8 @@ function groupPayload(body) {
     status_grupo: normalize(body.status_grupo || "ativo").toLowerCase(),
     destaque_grupo:
       body.destaque_grupo === "sim" ||
-      body.destaque_grupo === true ||
-      body.destaque_grupo === 1
+        body.destaque_grupo === true ||
+        body.destaque_grupo === 1
         ? 1
         : 0,
     hashtags: normalizeHashtags(body.hashtags),
@@ -144,12 +146,12 @@ async function syncMemberCount(groupId, telegramLink) {
   const members = await fetchTelegramMemberCount(telegramLink);
 
   if (members === null) {
-    await conexao.query(
+    await conexao.execute(
       "UPDATE tbl_grupo_telegram SET data_atualizacao_membros = ? WHERE id_grupo = ?",
       [new Date(), groupId],
     );
   } else {
-    await conexao.query(
+    await conexao.execute(
       "UPDATE tbl_grupo_telegram SET quantidade_membros = ?, data_atualizacao_membros = ? WHERE id_grupo = ?",
       [members, new Date(), groupId],
     );
@@ -225,7 +227,7 @@ export const getDashboardStats = async (_req, res) => {
 
 export const getGroups = async (_req, res) => {
   try {
-    const [groups] = await conexao.query(`
+    const [groups] = await conexao.execute(`
       SELECT g.id_grupo AS id, g.id_categoria AS categoryId, g.nome_grupo AS name,
         c.nome_categoria AS category, g.url_grupo AS slug, g.descricao_grupo AS description,
         g.link_telegram AS telegramLink, g.url_imagem AS imageUrl, g.status_grupo AS status,
@@ -257,13 +259,13 @@ export const getGroups = async (_req, res) => {
 
 export const getGroup = async (req, res) => {
   try {
-    const [groups] = await conexao.query(
+    const [groups] = await conexao.execute(
       "SELECT * FROM tbl_grupo_telegram WHERE id_grupo = ?",
       [req.params.id],
     );
     if (!groups.length)
       return res.status(404).json({ erro: "Grupo não encontrado." });
-    const [hashtags] = await conexao.query(
+    const [hashtags] = await conexao.execute(
       `
       SELECT h.nome_hashtag AS name
       FROM tbl_grupo_hashtag gh
@@ -291,7 +293,7 @@ export const createGroup = async (req, res) => {
         erro: "Preencha todos os campos obrigatórios com valores válidos.",
       });
   try {
-    const [[duplicateLink]] = await conexao.query(
+    const [[duplicateLink]] = await conexao.execute(
       "SELECT id_grupo FROM tbl_grupo_telegram WHERE link_telegram = ? LIMIT 1",
       [group.link_telegram],
     );
@@ -299,7 +301,7 @@ export const createGroup = async (req, res) => {
       return res
         .status(409)
         .json({ erro: "Já existe um grupo com este link do Telegram." });
-    const [result] = await conexao.query(
+    const [result] = await conexao.execute(
       "INSERT INTO tbl_grupo_telegram (nome_grupo, id_categoria, url_grupo, descricao_grupo, link_telegram, quantidade_membros, data_atualizacao_membros, status_grupo, destaque_grupo) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
       [
         group.nome_grupo,
@@ -350,7 +352,7 @@ export const updateGroup = async (req, res) => {
         erro: "Preencha todos os campos obrigatórios com valores válidos.",
       });
   try {
-    const [[duplicateLink]] = await conexao.query(
+    const [[duplicateLink]] = await conexao.execute(
       "SELECT id_grupo FROM tbl_grupo_telegram WHERE link_telegram = ? AND id_grupo <> ? LIMIT 1",
       [group.link_telegram, req.params.id],
     );
@@ -358,7 +360,7 @@ export const updateGroup = async (req, res) => {
       return res
         .status(409)
         .json({ erro: "Já existe outro grupo com este link do Telegram." });
-    const [result] = await conexao.query(
+    const [result] = await conexao.execute(
       "UPDATE tbl_grupo_telegram SET nome_grupo = ?, id_categoria = ?, url_grupo = ?, descricao_grupo = ?, link_telegram = ?, status_grupo = ?, destaque_grupo = ?, quantidade_membros = ?, data_atualizacao_membros = ? WHERE id_grupo = ?",
       [
         group.nome_grupo,
@@ -402,7 +404,7 @@ export const updateGroup = async (req, res) => {
 
 export const syncGroupMembers = async (req, res) => {
   try {
-    const [groups] = await conexao.query(
+    const [groups] = await conexao.execute(
       "SELECT link_telegram FROM tbl_grupo_telegram WHERE id_grupo = ?",
       [req.params.id],
     );
@@ -426,7 +428,7 @@ export const syncGroupMembers = async (req, res) => {
 
 export const deleteGroup = async (req, res) => {
   try {
-    const [result] = await conexao.query(
+    const [result] = await conexao.execute(
       "DELETE FROM tbl_grupo_telegram WHERE id_grupo = ?",
       [req.params.id],
     );
@@ -456,7 +458,7 @@ export const getCategories = async (_req, res) => {
 
 export const getGroupCategories = async (req, res) => {
   try {
-    const [categories] = await conexao.query(
+    const [categories] = await conexao.execute(
       "SELECT c.id_categoria AS id, c.nome_categoria AS name, c.url_categoria AS url, c.status_categoria AS status FROM tbl_categoria c JOIN tbl_grupo_telegram g ON g.id_categoria = c.id_categoria WHERE g.id_grupo = ?",
       [req.params.id],
     );
@@ -473,7 +475,7 @@ export const createCategory = async (req, res) => {
       .status(400)
       .json({ erro: "Nome, URL e status válidos são obrigatórios (headline até 160 e subheadline até 500 caracteres)." });
   try {
-    const [result] = await conexao.query(
+    const [result] = await conexao.execute(
       "INSERT INTO tbl_categoria (nome_categoria, url_categoria, status_categoria, headline_categoria, subheadline_categoria) VALUES (?, ?, ?, ?, ?)",
       [
         category.nome_categoria,
@@ -498,7 +500,7 @@ export const updateCategory = async (req, res) => {
       .status(400)
       .json({ erro: "Nome, URL e status válidos são obrigatórios (headline até 160 e subheadline até 500 caracteres)." });
   try {
-    const [result] = await conexao.query(
+    const [result] = await conexao.execute(
       "UPDATE tbl_categoria SET nome_categoria = ?, url_categoria = ?, status_categoria = ?, headline_categoria = ?, subheadline_categoria = ? WHERE id_categoria = ?",
       [
         category.nome_categoria,
@@ -521,7 +523,7 @@ export const deleteCategory = async (req, res) => {
   const connection = await conexao.getConnection();
   try {
     await connection.beginTransaction();
-    const [[category]] = await connection.query(
+    const [[category]] = await connection.execute(
       "SELECT id_categoria FROM tbl_categoria WHERE id_categoria = ? FOR UPDATE",
       [req.params.id],
     );
@@ -530,7 +532,7 @@ export const deleteCategory = async (req, res) => {
       return res.status(404).json({ erro: "Categoria não encontrada." });
     }
 
-    const [[usage]] = await connection.query(
+    const [[usage]] = await connection.execute(
       "SELECT COUNT(*) AS count FROM tbl_grupo_telegram WHERE id_categoria = ?",
       [req.params.id],
     );
@@ -543,7 +545,7 @@ export const deleteCategory = async (req, res) => {
         });
     }
 
-    await connection.query(
+    await connection.execute(
       `UPDATE tbl_solicitacao_grupo
        SET id_categoria = NULL,
          status_solicitacao = CASE
@@ -553,7 +555,7 @@ export const deleteCategory = async (req, res) => {
        WHERE id_categoria = ?`,
       [req.params.id],
     );
-    const [result] = await connection.query(
+    const [result] = await connection.execute(
       "DELETE FROM tbl_categoria WHERE id_categoria = ?",
       [req.params.id],
     );
@@ -609,7 +611,7 @@ export const updateOwnProfile = async (req, res) => {
     }
     query += " WHERE id_usuario = ? AND status_usuario = 'ativo'";
     parameters.push(req.admin.id);
-    const [result] = await conexao.query(query, parameters);
+    const [result] = await conexao.execute(query, parameters);
     if (!result.affectedRows) {
       return res.status(404).json({ erro: "Usuário não encontrado." });
     }
@@ -639,7 +641,7 @@ export const createUser = async (req, res) => {
       });
   try {
     const hash = await bcrypt.hash(password, 12);
-    const [result] = await conexao.query(
+    const [result] = await conexao.execute(
       "INSERT INTO tbl_usuario (nome_usuario, email_usuario, senha_usuario, status_usuario, papel_usuario) VALUES (?, ?, ?, ?, ?)",
       [name, email, hash, status, role],
     );
@@ -670,7 +672,7 @@ export const updateUser = async (req, res) => {
         erro: "Informe nome, e-mail, perfil e, se preenchida, uma senha válida (8 a 72 bytes).",
       });
   try {
-    const [[currentUser]] = await conexao.query(
+    const [[currentUser]] = await conexao.execute(
       "SELECT id_usuario, status_usuario, papel_usuario FROM tbl_usuario WHERE id_usuario = ?",
       [req.params.id],
     );
@@ -701,7 +703,7 @@ export const updateUser = async (req, res) => {
     }
     query += " WHERE id_usuario = ?";
     parameters.push(req.params.id);
-    const [result] = await conexao.query(query, parameters);
+    const [result] = await conexao.execute(query, parameters);
     if (!result.affectedRows)
       return res.status(404).json({ erro: "Usuário não encontrado." });
     res.json({ mensagem: "Usuário atualizado com sucesso." });
@@ -715,7 +717,7 @@ export const deleteUser = async (req, res) => {
     return res.status(409).json({ erro: "Você não pode excluir a própria conta." });
   }
   try {
-    const [[user]] = await conexao.query(
+    const [[user]] = await conexao.execute(
       "SELECT papel_usuario, status_usuario FROM tbl_usuario WHERE id_usuario = ?",
       [req.params.id],
     );
@@ -728,7 +730,7 @@ export const deleteUser = async (req, res) => {
         return res.status(409).json({ erro: "O último superadministrador ativo não pode ser excluído." });
       }
     }
-    const [result] = await conexao.query(
+    const [result] = await conexao.execute(
       "DELETE FROM tbl_usuario WHERE id_usuario = ?",
       [req.params.id],
     );
@@ -762,7 +764,7 @@ export const approveGroupSubmission = async (req, res) => {
   const connection = await conexao.getConnection();
   try {
     await connection.beginTransaction();
-    const [rows] = await connection.query(
+    const [rows] = await connection.execute(
       `SELECT * FROM tbl_solicitacao_grupo
        WHERE id_solicitacao = ? FOR UPDATE`,
       [req.params.id],
@@ -783,7 +785,7 @@ export const approveGroupSubmission = async (req, res) => {
       await connection.rollback();
       return res.status(409).json({ erro: "A categoria desta solicitação foi removida." });
     }
-    const [categories] = await connection.query(
+    const [categories] = await connection.execute(
       "SELECT id_categoria FROM tbl_categoria WHERE id_categoria = ? FOR UPDATE",
       [submission.id_categoria],
     );
@@ -792,7 +794,7 @@ export const approveGroupSubmission = async (req, res) => {
       return res.status(409).json({ erro: "A categoria desta solicitação foi removida." });
     }
 
-    const [duplicateLinks] = await connection.query(
+    const [duplicateLinks] = await connection.execute(
       "SELECT id_grupo FROM tbl_grupo_telegram WHERE link_telegram = ? LIMIT 1",
       [submission.link_telegram],
     );
@@ -806,7 +808,7 @@ export const approveGroupSubmission = async (req, res) => {
     let slug = groupSlug(submission.nome_grupo);
     let suffix = 2;
     while (true) {
-      const [existing] = await connection.query(
+      const [existing] = await connection.execute(
         "SELECT id_grupo FROM tbl_grupo_telegram WHERE url_grupo = ?",
         [slug],
       );
@@ -815,7 +817,7 @@ export const approveGroupSubmission = async (req, res) => {
       suffix += 1;
     }
 
-    const [group] = await connection.query(
+    const [group] = await connection.execute(
       `INSERT INTO tbl_grupo_telegram
        (nome_grupo, id_categoria, url_grupo, descricao_grupo, link_telegram, status_grupo, destaque_grupo)
        VALUES (?, ?, ?, ?, ?, 'ativo', 0)`,
@@ -827,7 +829,7 @@ export const approveGroupSubmission = async (req, res) => {
         submission.link_telegram,
       ],
     );
-    await connection.query(
+    await connection.execute(
       "UPDATE tbl_solicitacao_grupo SET status_solicitacao = 'aprovada' WHERE id_solicitacao = ?",
       [submission.id_solicitacao],
     );
@@ -846,7 +848,7 @@ export const approveGroupSubmission = async (req, res) => {
 
 export const rejectGroupSubmission = async (req, res) => {
   try {
-    const [result] = await conexao.query(
+    const [result] = await conexao.execute(
       "UPDATE tbl_solicitacao_grupo SET status_solicitacao = 'recusada' WHERE id_solicitacao = ? AND status_solicitacao = 'pendente'",
       [req.params.id],
     );
@@ -863,7 +865,7 @@ export const rejectGroupSubmission = async (req, res) => {
 // Remove apenas o registro da solicitação; grupos já publicados não são afetados.
 export const deleteGroupSubmission = async (req, res) => {
   try {
-    const [result] = await conexao.query(
+    const [result] = await conexao.execute(
       "DELETE FROM tbl_solicitacao_grupo WHERE id_solicitacao = ?",
       [req.params.id],
     );
