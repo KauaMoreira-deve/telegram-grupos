@@ -126,7 +126,12 @@ realPageTest('HTML inicial da home e das categorias contém conteúdo e links ex
   assert.doesNotMatch(internalLinks[0][2], /<img\b|<p\b/);
   assert.ok(!internalLinks[0][2].includes(groups[0].description), 'a descrição continua fora do link interno');
   assert.ok(featuredCard.includes(`alt="Imagem do grupo ${groups[0].name}"`));
-  assert.ok(featuredCard.includes(`<p>${groups[0].description}</p>`));
+  // A idade do grupo ("Há 2 meses —", por exemplo) vem antes da descrição e muda com a data atual.
+  const featuredParagraph = featuredCard.match(/<p><time class="group-card-age" dateTime="([^"]*)">([\s\S]*?)<\/time>([\s\S]*?)<\/p>/);
+  assert.ok(featuredParagraph, 'o destaque mostra a idade do grupo antes da descrição');
+  assert.equal(featuredParagraph[1], groups[0].createdAtIso, 'a idade usa a data de criação cadastrada');
+  assert.match(featuredParagraph[2], /^(?:Criado hoje|Há \d+ (?:dias?|mês|meses|anos?))(?:<!-- -->)? —/);
+  assert.equal(featuredParagraph[3], groups[0].description, 'a descrição segue completa e fora do elemento de data');
   const externalCta = featuredLinks.find((link) => link[2].startsWith('Acessar grupo '));
   assert.ok(externalCta?.[1].includes(`href="${groups[0].link}"`), 'o CTA do destaque mantém o destino externo original');
   assert.match(home.html, /<meta name="rating" content="adult"/);
