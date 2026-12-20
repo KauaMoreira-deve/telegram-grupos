@@ -87,3 +87,10 @@ test('rotas de API inexistentes nunca retornam o frontend', async () => {
   assert.match(response.headers.get('content-type'), /^application\/json/);
   assert.equal((await response.json()).erro, 'Rota não encontrada.');
 });
+
+test('consulta de curtidas em lote está publicada e valida a entrada antes do banco', async () => {
+  const response = await fetch(`${baseUrl}/api/public/like-status?visitorId=0f8e7d6c-5b4a-4321-9876-0123456789ab&ids=1,abc`);
+  assert.equal(response.status, 400);
+  assert.match(response.headers.get('content-type'), /^application\/json/);
+  assert.equal((await response.json()).erro, 'Lista de grupos invalida.');
+});

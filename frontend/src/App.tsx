@@ -209,6 +209,50 @@ function getVisitorId() {
   }
 }
 
+type LikeStatus = { likes: number; liked: boolean };
+type PendingLikeStatus = { resolve: (status: LikeStatus) => void; reject: (error: Error) => void };
+
+// Mesmo limite da API; uma página lista bem menos grupos que isso.
+const likeStatusBatchSize = 100;
+const pendingLikeStatus = new Map<number, PendingLikeStatus[]>();
+let likeStatusTimer: ReturnType<typeof setTimeout> | null = null;
+
+// Junta as consultas de curtida feitas pelos cards no mesmo instante em uma só requisição,
+// em vez de uma requisição por grupo a cada visita.
+function requestLikeStatus(groupId: number) {
+  return new Promise<LikeStatus>((resolve, reject) => {
+    pendingLikeStatus.set(groupId, [...(pendingLikeStatus.get(groupId) || []), { resolve, reject }]);
+    if (likeStatusTimer === null) likeStatusTimer = setTimeout(() => void flushLikeStatus(), 0);
+  });
+}
+
+async function flushLikeStatus() {
+  likeStatusTimer = null;
+  const batch = new Map(pendingLikeStatus);
+  pendingLikeStatus.clear();
+  const groupIds = [...batch.keys()];
+  const chunks: number[][] = [];
+  for (let start = 0; start < groupIds.length; start += likeStatusBatchSize) chunks.push(groupIds.slice(start, start + likeStatusBatchSize));
+
+  await Promise.all(chunks.map(async (chunk) => {
+    try {
+      const response = await fetch(apiUrl(`/api/public/like-status?visitorId=${encodeURIComponent(getVisitorId())}&ids=${chunk.join(',')}`));
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(data.erro || 'Não foi possível consultar os votos.');
+      for (const groupId of chunk) {
+        const status = data.statuses?.[groupId];
+        for (const pending of batch.get(groupId) || []) {
+          if (status) pending.resolve({ likes: Number(status.likes) || 0, liked: Boolean(status.liked) });
+          else pending.reject(new Error('Grupo não encontrado.'));
+        }
+      }
+    } catch (error) {
+      const failure = error instanceof Error ? error : new Error('Não foi possível consultar os votos.');
+      for (const groupId of chunk) for (const pending of batch.get(groupId) || []) pending.reject(failure);
+    }
+  }));
+}
+
 function normalizePublicGroup(group: PublicGroup): PublicGroup {
   return {
     ...group,
@@ -647,13 +691,10 @@ function LikeButton({ group, onLiked, compact = false }: { group: PublicGroup; o
     let isActive = true;
     async function loadLikeStatus() {
       try {
-        const visitorId = getVisitorId();
-        const response = await fetch(apiUrl(`/api/public/groups/${group.id}/like-status?visitorId=${encodeURIComponent(visitorId)}`));
-        const data = await response.json().catch(() => ({}));
-        if (!response.ok) throw new Error(data.erro || 'Não foi possível consultar os votos.');
+        const status = await requestLikeStatus(group.id);
         if (!isActive) return;
-        setLiked(Boolean(data.liked));
-        notifyLiked(group.id, Number(data.likes) || 0);
+        setLiked(status.liked);
+        notifyLiked(group.id, status.likes);
       } catch (error) {
         if (isActive) setLikeError(error instanceof Error ? error.message : 'Não foi possível consultar os votos.');
       } finally {
