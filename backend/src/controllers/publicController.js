@@ -513,6 +513,48 @@ export const getGroupLikeStatus = async (req, res) => {
   }
 };
 
+// Limite de grupos por consulta em lote; uma página pública lista bem menos que isso.
+export const maxLikeStatusBatchSize = 100;
+
+// Consulta as curtidas de vários grupos de uma vez, evitando uma requisição por card.
+export const getGroupsLikeStatus = async (req, res) => {
+  const visitorId = normalize(req.query.visitorId);
+  if (!/^[a-zA-Z0-9-]{16,64}$/.test(visitorId)) {
+    return res.status(400).json({ erro: 'Identificador de visitante invalido.' });
+  }
+
+  const rawIds = normalize(req.query.ids).split(',').map((id) => id.trim());
+  if (!rawIds.length || rawIds.some((id) => !/^[1-9]\d{0,18}$/.test(id))) {
+    return res.status(400).json({ erro: 'Lista de grupos invalida.' });
+  }
+  const ids = [...new Set(rawIds)];
+  if (ids.length > maxLikeStatusBatchSize) {
+    return res.status(400).json({ erro: `Consulte no maximo ${maxLikeStatusBatchSize} grupos por vez.` });
+  }
+
+  try {
+    const [rows] = await conexao.execute(
+      `SELECT g.id_grupo AS id,
+        COUNT(l.id_curtida) AS likes,
+        COALESCE(MAX(l.identificador_visitante = ?), 0) AS liked
+       FROM tbl_grupo_telegram g
+       LEFT JOIN tbl_curtida_grupo l ON l.id_grupo = g.id_grupo
+       WHERE g.status_grupo = 'ativo' AND g.id_grupo IN (${ids.map(() => '?').join(', ')})
+       GROUP BY g.id_grupo`,
+      [visitorId, ...ids],
+    );
+    // Grupos inexistentes ou inativos ficam fora da resposta, como o 404 da consulta individual.
+    const statuses = Object.fromEntries(rows.map((row) => [
+      String(row.id),
+      { likes: Number(row.likes) || 0, liked: Boolean(Number(row.liked)) },
+    ]));
+    res.json({ statuses });
+  } catch (error) {
+    logControllerError(error);
+    res.status(500).json({ erro: 'Erro ao consultar curtidas.' });
+  }
+};
+
 export const getPublicSettings = async (_req, res) => {
   try {
     const popunder = await getPopunderSettings();
