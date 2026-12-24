@@ -67,6 +67,11 @@ const groupMetricsJoin = `
     FROM tbl_acesso_grupo
     GROUP BY id_grupo
   ) a ON a.id_grupo = g.id_grupo
+  LEFT JOIN (
+    SELECT id_grupo, COUNT(*) AS views
+    FROM tbl_visualizacao_grupo
+    GROUP BY id_grupo
+  ) v ON v.id_grupo = g.id_grupo
 `;
 
 const groupLikesJoin = `
@@ -91,6 +96,7 @@ const publicGroupFields = `
   c.url_categoria AS categoryUrl, g.descricao_grupo AS description,
   g.url_imagem AS image, g.link_telegram AS link, g.destaque_grupo AS featured,
   g.quantidade_membros AS members, COALESCE(a.accesses, 0) AS accesses,
+  COALESCE(v.views, 0) AS views,
   COALESCE(l.likes, 0) AS likes,
   DATE_FORMAT(g.data_criacao_grupo, '%d/%m/%Y') AS createdAt,
   DATE_FORMAT(g.data_criacao_grupo, '%Y-%m-%dT%H:%i:%s') AS createdAtIso,
@@ -454,6 +460,20 @@ export const registerGroupAccess = async (req, res) => {
   } catch (error) {
     logControllerError(error);
     res.status(500).json({ erro: 'Erro ao registrar acesso.' });
+  }
+};
+
+// Conta quem abriu a página do grupo, antes de decidir entrar no Telegram.
+export const registerGroupView = async (req, res) => {
+  try {
+    const [group] = await conexao.execute("SELECT id_grupo FROM tbl_grupo_telegram WHERE id_grupo = ? AND status_grupo = 'ativo'", [req.params.id]);
+    if (!group.length) return res.status(404).json({ erro: 'Grupo não encontrado.' });
+    const visitorId = normalize(req.query.visitorId);
+    await conexao.execute('INSERT INTO tbl_visualizacao_grupo (id_grupo, identificador_visitante) VALUES (?, ?)', [req.params.id, /^[a-zA-Z0-9-]{16,64}$/.test(visitorId) ? visitorId : null]);
+    res.status(201).json({ mensagem: 'Visualização registrada.' });
+  } catch (error) {
+    logControllerError(error);
+    res.status(500).json({ erro: 'Erro ao registrar visualização.' });
   }
 };
 

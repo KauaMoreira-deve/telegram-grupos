@@ -197,6 +197,19 @@ realPageTest('filtros por query são renderizados e não contaminam requisiçõe
   for (const groupPath of groupPaths) assert.ok(allBody.includes(`href="${groupPath}"`));
 });
 
+realPageTest('a home abre ordenada pelos mais acessados, com os destaques no topo', async () => {
+  mockPublicDatabase([
+    { ...groups[2], accesses: 5 },
+    { ...groups[1], accesses: 90 },
+    { ...groups[0], accesses: 1 },
+  ]);
+  const body = bodyMarkup((await requestPage('/')).html);
+  assert.match(body, /Ordenar: (?:<!-- -->)?Mais acessados/);
+  const positions = groupPaths.map((groupPath) => body.indexOf(`href="${groupPath}"`));
+  assert.ok(positions[0] < positions[1], 'o destaque continua primeiro');
+  assert.ok(positions[1] < positions[2], 'depois vêm os grupos com mais acessos');
+});
+
 realPageTest('visitantes e Googlebot recebem HTML idêntico', async () => {
   mockPublicDatabase();
   const human = await requestPage(groupPaths[0]);

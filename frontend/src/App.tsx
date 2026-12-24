@@ -209,6 +209,29 @@ function getVisitorId() {
   }
 }
 
+// Envia o registro sem atrasar a navegação do visitante.
+function sendGroupMetric(groupId: number, metric: 'access' | 'view') {
+  const url = apiUrl(`/api/public/groups/${groupId}/${metric}?visitorId=${encodeURIComponent(getVisitorId())}`);
+  if (navigator.sendBeacon?.(url)) return;
+  void fetch(url, { method: 'POST', keepalive: true }).catch(() => { /* A contagem não pode atrapalhar a navegação. */ });
+}
+
+const viewedGroupsFallback = new Set<number>();
+
+// Conta uma visualização por grupo em cada sessão, para recarregar a página não inflar o número.
+function registerGroupView(groupId: number) {
+  if (viewedGroupsFallback.has(groupId)) return;
+  viewedGroupsFallback.add(groupId);
+  const storageKey = `group-viewed-${groupId}`;
+  try {
+    if (sessionStorage.getItem(storageKey)) return;
+    sessionStorage.setItem(storageKey, 'true');
+  } catch {
+    // Sem armazenamento disponível, o controle em memória evita a repetição.
+  }
+  sendGroupMetric(groupId, 'view');
+}
+
 type LikeStatus = { likes: number; liked: boolean };
 type PendingLikeStatus = { resolve: (status: LikeStatus) => void; reject: (error: Error) => void };
 
@@ -259,6 +282,7 @@ function normalizePublicGroup(group: PublicGroup): PublicGroup {
     id: Number(group.id),
     members: group.members === null || group.members === undefined ? null : Number(group.members),
     accesses: Number(group.accesses) || 0,
+    views: Number(group.views) || 0,
     likes: Number(group.likes) || 0,
     hashtags: Array.isArray(group.hashtags) ? group.hashtags : [],
     image: safeImageUrl(group.image),
@@ -889,7 +913,7 @@ function LandingPage() {
   const [categories, setCategories] = useState<PublicCategory[]>(() => initialData.categories || []);
   const [stats, setStats] = useState<PublicStats>(() => initialData.stats || { totalGroups: 0, totalMembers: 0, totalCategories: 0, totalAccesses: 0 });
   const [searchQuery, setSearchQuery] = useState('');
-  const [sortMode, setSortMode] = useState<SortMode>('recentes');
+  const [sortMode, setSortMode] = useState<SortMode>('acessados');
   const [sortMenuOpen, setSortMenuOpen] = useState(false);
   const [currentPage, setCurrentPage] = useState(1);
   const [openFaq, setOpenFaq] = useState(-1);
@@ -999,9 +1023,7 @@ function LandingPage() {
 
   function registerAccess(groupId: number) {
     setGroups((currentGroups) => currentGroups.map((group) => group.id === groupId ? { ...group, accesses: group.accesses + 1 } : group));
-    const url = apiUrl(`/api/public/groups/${groupId}/access?visitorId=${encodeURIComponent(getVisitorId())}`);
-    if (navigator.sendBeacon?.(url)) return;
-    void fetch(url, { method: 'POST', keepalive: true });
+    sendGroupMetric(groupId, 'access');
   }
 
   function updateLikes(groupId: number, likes: number) {
@@ -1367,6 +1389,12 @@ function GroupDetailsPage() {
     return () => { isActive = false; };
   }, [groupId, initialData.group, initialData.groups, initialNotFound]);
 
+  // Só conta depois que o grupo existe na tela; páginas não encontradas ficam de fora.
+  const viewedGroupId = group?.id;
+  useEffect(() => {
+    if (viewedGroupId) registerGroupView(viewedGroupId);
+  }, [viewedGroupId]);
+
   function registerAccess() {
     if (!group) return;
     registerRelatedAccess(group.id);
@@ -1375,9 +1403,7 @@ function GroupDetailsPage() {
   function registerRelatedAccess(groupId: number) {
     setGroup((current) => current?.id === groupId ? { ...current, accesses: current.accesses + 1 } : current);
     setRelatedGroups((current) => current.map((item) => item.id === groupId ? { ...item, accesses: item.accesses + 1 } : item));
-    const url = apiUrl(`/api/public/groups/${groupId}/access?visitorId=${encodeURIComponent(getVisitorId())}`);
-    if (navigator.sendBeacon?.(url)) return;
-    void fetch(url, { method: 'POST', keepalive: true });
+    sendGroupMetric(groupId, 'access');
   }
 
   function updateLikes(groupId: number, likes: number) {
@@ -1460,6 +1486,7 @@ function GroupDetailsPage() {
                   <div><span>Status</span><strong>Grupo verificado</strong></div>
                   <div><span>Data de cadastro</span><strong>{group.createdAt || 'N\u00e3o informada'}</strong></div>
                   <div><span>Membros no Telegram</span><strong>{group.members === null ? 'Indispon\u00edvel' : formatCount(group.members)}</strong></div>
+                  <div><span>Visualizações</span><strong>{formatCount(group.views)}</strong></div>
                   <div><span>Acessos pelo site</span><strong>{formatCount(group.accesses)}</strong></div>
                 </div>
                 <a className="details-join-button" href={!popunderSettings.enabled || openedTelegramFolder ? group.link : popunderSettings.links[0] || telegramFolderUrl} onClick={(event) => handleTelegramGroupLink(event, group.link, registerAccess)} rel="ugc nofollow noopener noreferrer" target="_blank">
