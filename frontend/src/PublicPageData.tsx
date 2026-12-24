@@ -11,6 +11,7 @@ export type PublicGroup = {
   featured: boolean;
   members: number | null;
   accesses: number;
+  views: number;
   likes: number;
   createdAt: string | null;
   createdAtIso: string | null;

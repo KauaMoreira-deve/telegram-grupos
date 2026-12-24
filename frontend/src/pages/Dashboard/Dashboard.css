@@ -1797,8 +1797,10 @@
   .dashboard-groups .data-table td:nth-child(4)::before { content: "Destaque"; }
   .dashboard-groups .data-table td:nth-child(5)::before { content: "Cadastro"; }
   .dashboard-groups .data-table td:nth-child(6)::before { content: "Membros"; }
-  .dashboard-groups .data-table td:nth-child(7)::before { content: "Acessos"; }
-  .dashboard-groups .data-table td:nth-child(8)::before { content: "Ações"; }
+  .dashboard-groups .data-table td:nth-child(7)::before { content: "Visualizações"; }
+  .dashboard-groups .data-table td:nth-child(8)::before { content: "Acessos"; }
+  .dashboard-groups .data-table td:nth-child(9)::before { content: "Pessoas"; }
+  .dashboard-groups .data-table td:nth-child(10)::before { content: "Ações"; }
 
   .dashboard-categories .data-table td:nth-child(1)::before { content: "Nome"; }
   .dashboard-categories .data-table td:nth-child(2)::before { content: "Headline"; }

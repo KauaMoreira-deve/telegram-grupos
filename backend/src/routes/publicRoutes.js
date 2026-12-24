@@ -1,5 +1,5 @@
 import express from 'express';
-import { createGroupSubmission, getFooterCatalog, getGroupLikeStatus, getGroupsLikeStatus, getPublicCategories, getPublicGroupById, getPublicGroups, getPublicSettings, getPublicStats, getSitemap, getSubmissionCategories, registerGroupAccess, registerGroupLike } from '../controllers/publicController.js';
+import { createGroupSubmission, getFooterCatalog, getGroupLikeStatus, getGroupsLikeStatus, getPublicCategories, getPublicGroupById, getPublicGroups, getPublicSettings, getPublicStats, getSitemap, getSubmissionCategories, registerGroupAccess, registerGroupLike, registerGroupView } from '../controllers/publicController.js';
 import { createRateLimiter, validateNumericId } from '../middlewares/securityMiddleware.js';
 
 const router = express.Router();
@@ -12,6 +12,11 @@ const accessLimiter = createRateLimiter({
   windowMs: 10 * 60 * 1000,
   max: 30,
   message: 'Muitos acessos registrados. Aguarde um momento.',
+});
+const viewLimiter = createRateLimiter({
+  windowMs: 10 * 60 * 1000,
+  max: 120,
+  message: 'Muitas visualizações registradas. Aguarde um momento.',
 });
 const likeLimiter = createRateLimiter({
   windowMs: 60 * 60 * 1000,
@@ -29,6 +34,7 @@ router.get('/footer-catalog', getFooterCatalog);
 router.get('/stats', getPublicStats);
 router.get('/settings', getPublicSettings);
 router.post('/groups/:id/access', accessLimiter, registerGroupAccess);
+router.post('/groups/:id/view', viewLimiter, registerGroupView);
 router.get('/like-status', getGroupsLikeStatus);
 // Consulta individual mantida para páginas abertas antes do deploy da consulta em lote.
 router.get('/groups/:id/like-status', getGroupLikeStatus);

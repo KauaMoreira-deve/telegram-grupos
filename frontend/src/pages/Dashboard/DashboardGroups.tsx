@@ -13,6 +13,7 @@ type Group = {
   date: string;
   members: number | null;
   accesses: number;
+  views: number;
   people: number;
   membersUpdatedAt: string | null;
 };
@@ -96,9 +97,9 @@ export default function DashboardGroups() {
       {message && <p className="form-message">{message}</p>}
       <div className="table-container">
         <table className="data-table">
-          <thead><tr><th>Nome</th><th>Categoria</th><th>Status</th><th>Destaque</th><th>Cadastro</th><th>Membros</th><th>Acessos</th><th>Pessoas</th><th className="actions-column">Ações</th></tr></thead>
+          <thead><tr><th>Nome</th><th>Categoria</th><th>Status</th><th>Destaque</th><th>Cadastro</th><th>Membros</th><th title="Pessoas que abriram a página do grupo">Visualizações</th><th title="Cliques para entrar no grupo">Acessos</th><th>Pessoas</th><th className="actions-column">Ações</th></tr></thead>
           <tbody>
-            {isLoading ? <tr><td className="empty-state" colSpan={9}>Carregando grupos…</td></tr> : filteredGroups.length ? filteredGroups.map((group) => (
+            {isLoading ? <tr><td className="empty-state" colSpan={10}>Carregando grupos…</td></tr> : filteredGroups.length ? filteredGroups.map((group) => (
               <tr key={group.id}>
                 <td><strong>{group.name}</strong></td>
                 <td><span className="badge-category">{group.category}</span></td>
@@ -106,6 +107,7 @@ export default function DashboardGroups() {
                 <td>{group.featured ? <span className="badge-featured"><Star size={14} />Sim</span> : <span className="text-muted">Não</span>}</td>
                 <td>{group.date}</td>
                 <td title={group.membersUpdatedAt ? `Atualizado em ${group.membersUpdatedAt}` : undefined}>{group.members === null ? 'Indisponível' : formatCount(group.members)}</td>
+                <td>{formatCount(group.views)}</td>
                 <td>{formatCount(group.accesses)}</td>
                 <td>{formatCount(group.people)}</td>
                 <td className="actions-cell">
@@ -114,7 +116,7 @@ export default function DashboardGroups() {
                   <button aria-label={`Excluir ${group.name}`} className="btn-icon danger" onClick={() => void handleDelete(group)} title="Excluir" type="button"><Trash2 size={16} /></button>
                 </td>
               </tr>
-            )) : <tr><td className="empty-state" colSpan={9}>Nenhum grupo encontrado.</td></tr>}
+            )) : <tr><td className="empty-state" colSpan={10}>Nenhum grupo encontrado.</td></tr>}
           </tbody>
         </table>
       </div>

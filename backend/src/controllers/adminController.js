@@ -235,7 +235,8 @@ export const getGroups = async (_req, res) => {
         DATE_FORMAT(g.data_criacao_grupo, '%d/%m/%Y') AS date,
         DATE_FORMAT(g.data_atualizacao_membros, '%d/%m/%Y %H:%i') AS membersUpdatedAt,
         COALESCE(a.accesses, 0) AS accesses,
-        COALESCE(a.people, 0) AS people
+        COALESCE(a.people, 0) AS people,
+        COALESCE(v.views, 0) AS views
       FROM tbl_grupo_telegram g
       JOIN tbl_categoria c ON c.id_categoria = g.id_categoria
       LEFT JOIN (
@@ -243,6 +244,11 @@ export const getGroups = async (_req, res) => {
         FROM tbl_acesso_grupo
         GROUP BY id_grupo
       ) a ON a.id_grupo = g.id_grupo
+      LEFT JOIN (
+        SELECT id_grupo, COUNT(*) AS views
+        FROM tbl_visualizacao_grupo
+        GROUP BY id_grupo
+      ) v ON v.id_grupo = g.id_grupo
       ORDER BY g.id_grupo DESC
     `);
     res.json(
