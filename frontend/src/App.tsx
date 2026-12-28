@@ -1475,7 +1475,7 @@ function GroupDetailsPage() {
         {group && (
           <>
             <div className="group-details-card">
-              <img alt={`Imagem do grupo ${group.name}`} className="group-details-image" decoding="async" referrerPolicy="no-referrer" src={group.image || imagemGrupos} />
+              <img alt={`Imagem do grupo ${group.name}`} className="group-details-image" decoding="async" fetchPriority="high" referrerPolicy="no-referrer" src={group.image || imagemGrupos} />
               <div className="group-details-content">
                 <span className="details-category">{group.category}</span>
                 <h1>{group.name}</h1>

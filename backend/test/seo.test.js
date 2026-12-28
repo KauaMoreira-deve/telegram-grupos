@@ -26,12 +26,16 @@ const groupRow = {
   membersUpdatedAt: '01/11/2026 10:00',
   hashtags: 'casal,teste',
 };
+// Grupo em destaque com menos acessos: deve vir antes na lista mesmo assim.
+const featuredGroupRow = { ...groupRow, id: 43, name: 'Grupo Destaque', featured: 1, accesses: 1, image: null, hashtags: '' };
+const otherCategoryGroupRow = { ...groupRow, id: 44, name: 'Grupo De Outra Categoria', category: 'Gays', categoryUrl: 'gays', accesses: 99, hashtags: '' };
 
 function mockDatabase({ fail = false } = {}) {
   const mockQuery = async (sql, params = []) => {
     if (fail) throw Object.assign(new Error('falha simulada'), { code: 'ECONNREFUSED' });
     if (/headline_categoria AS headline/.test(sql)) return [[categoryRow], []];
     if (/WHERE g\.id_grupo = \?/.test(sql)) return [String(params[0]) === String(groupRow.id) ? [groupRow] : [], []];
+    if (/ORDER BY g\.destaque_grupo DESC/.test(sql)) return [[otherCategoryGroupRow, groupRow, featuredGroupRow], []];
     throw new Error(`Consulta não prevista no teste: ${sql}`);
   };
   mock.method(conexao, 'query', mockQuery);
@@ -123,6 +127,7 @@ test('redirecionamento canônico não leva para outro domínio', () => {
 });
 
 test('página inicial sai do servidor com título, canonical e imagem de compartilhamento', async () => {
+  mockDatabase();
   const { status, html } = await render('/');
   assert.equal(status, 200);
   assert.match(html, /<title>Grupos de Putaria no Telegram \+18: links ativos e verificados<\/title>/);
@@ -131,6 +136,38 @@ test('página inicial sai do servidor com título, canonical e imagem de compart
   assert.match(html, /<meta name="twitter:card" content="summary_large_image" \/>/);
   assert.doesNotMatch(html, /<title>Padrão<\/title>/);
   assert.equal((html.match(/<title>/g) || []).length, 1);
+});
+
+function structuredDataOf(html) {
+  const json = html.match(/<script data-page-structured-data="true" type="application\/ld\+json">([\s\S]*?)<\/script>/)?.[1];
+  return JSON.parse(json)['@graph'];
+}
+
+test('home e categoria trazem no HTML inicial a mesma lista de grupos que o navegador monta', async () => {
+  mockDatabase();
+  const home = structuredDataOf((await render('/')).html).find((node) => node['@type'] === 'CollectionPage');
+  assert.equal(home.url, 'https://putarianotelegram.net/');
+  assert.equal(home.name, 'Grupos de Putaria no Telegram +18: links ativos e verificados');
+  assert.equal(home.mainEntity.numberOfItems, 3);
+  // Destaque primeiro; depois mais acessados.
+  assert.deepEqual(home.mainEntity.itemListElement.map((item) => item.url), [
+    'https://putarianotelegram.net/grupos/Grupo-Destaque-43',
+    'https://putarianotelegram.net/grupos/Grupo-De-Outra-Categoria-44',
+    'https://putarianotelegram.net/grupos/Grupo-Teste-Ativo-41',
+  ]);
+
+  const category = structuredDataOf((await render('/categorias/casais')).html).find((node) => node['@type'] === 'CollectionPage');
+  assert.equal(category.url, 'https://putarianotelegram.net/categorias/casais');
+  assert.equal(category.name, 'Grupos de Casais no Telegram +18');
+  assert.equal(category.mainEntity.numberOfItems, 2);
+  assert.deepEqual(category.mainEntity.itemListElement.map((item) => item.position), [1, 2]);
+  assert.ok(category.mainEntity.itemListElement.every((item) => !item.url.includes('Outra-Categoria')));
+});
+
+test('índice de categorias lista as categorias nos dados estruturados', async () => {
+  mockDatabase();
+  const page = structuredDataOf((await render('/categorias')).html).find((node) => node['@type'] === 'CollectionPage');
+  assert.deepEqual(page.mainEntity.itemListElement, [{ '@type': 'ListItem', position: 1, name: 'Casais', url: 'https://putarianotelegram.net/categorias/casais' }]);
 });
 
 test('trilha de navegação das páginas fixas usa o rótulo visível', async () => {
@@ -161,6 +198,8 @@ test('página de grupo usa nome, descrição e imagem do próprio grupo', async 
   assert.match(html, /<meta name="robots" content="index, follow, max-image-preview:large" \/>/);
   assert.match(html, /<link rel="canonical" href="https:\/\/putarianotelegram\.net\/grupos\/Grupo-Teste-Ativo-41" \/>/);
   assert.match(html, /<meta property="og:image" content="https:\/\/cdn\.exemplo\.com\/grupo-41\.jpg" \/>/);
+  const webPage = structuredDataOf(html).find((node) => node['@type'] === 'WebPage');
+  assert.deepEqual(webPage.primaryImageOfPage, { '@type': 'ImageObject', url: 'https://cdn.exemplo.com/grupo-41.jpg' });
 });
 
 test('grupo com slug antigo redireciona e grupo inativo ou removido responde 404', async () => {

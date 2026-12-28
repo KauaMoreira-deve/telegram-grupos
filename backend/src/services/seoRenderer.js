@@ -157,6 +157,43 @@ const websiteNode = {
   inLanguage: 'pt-BR',
 };
 
+// Mantido em sincronia com groupsPerPage do frontend (App.tsx).
+const GROUPS_PER_PAGE = 30;
+
+// Mesma ordem padrão da listagem do frontend (LandingPage, ordenação "acessados"):
+// destaques primeiro, depois mais acessados e, no empate, os mais novos.
+function sortGroupsForListing(groups) {
+  return [...groups].sort((first, second) => Number(second.featured) - Number(first.featured)
+    || (Number(second.accesses) || 0) - (Number(first.accesses) || 0)
+    || Number(second.id) - Number(first.id));
+}
+
+// Mesmo CollectionPage + ItemList que a LandingPage do frontend monta na home e nas categorias,
+// para o HTML inicial já trazer os dados estruturados que o navegador gera depois.
+function collectionPageNode({ path, name, description, groups }) {
+  const pageUrl = siteUrl(path);
+  const sortedGroups = sortGroupsForListing(groups);
+  return {
+    '@type': 'CollectionPage',
+    '@id': `${pageUrl}#webpage`,
+    url: pageUrl,
+    name,
+    description,
+    inLanguage: 'pt-BR',
+    isPartOf: { '@id': `${SITE_URL}/#website` },
+    mainEntity: {
+      '@type': 'ItemList',
+      numberOfItems: sortedGroups.length,
+      itemListElement: sortedGroups.slice(0, GROUPS_PER_PAGE).map((group, index) => ({
+        '@type': 'ListItem',
+        position: index + 1,
+        name: group.name,
+        url: siteUrl(groupPath(group)),
+      })),
+    },
+  };
+}
+
 // Textos mantidos em sincronia com AddGroupPage, TermsOfUsePage e CategoriesPage do frontend.
 const ADD_GROUP_META = {
   title: 'Adicione seu grupo +18 do Telegram grátis',
@@ -192,7 +229,16 @@ async function resolveMeta(pathname) {
   const notFound = { status: 404, meta: { title: 'Página não encontrada', description: 'A página solicitada não existe ou foi removida.', path: pathname, noIndex: true } };
 
   if (pathname === '/') {
-    return { status: 200, meta: { title: HOME_TITLE, description: SITE_DESCRIPTION, path: '/', structuredData: [websiteNode] } };
+    const groups = await loadPublicGroups({ refreshMembers: false });
+    return {
+      status: 200,
+      meta: {
+        title: HOME_TITLE,
+        description: SITE_DESCRIPTION,
+        path: '/',
+        structuredData: [websiteNode, collectionPageNode({ path: '/', name: HOME_TITLE, description: SITE_DESCRIPTION, groups })],
+      },
+    };
   }
   if (pathname === '/adicionar-grupo') {
     return { status: 200, meta: { title: ADD_GROUP_META.title, description: ADD_GROUP_META.description, path: pathname } };
@@ -225,13 +271,35 @@ async function resolveMeta(pathname) {
     return { status: 200, meta: { title: 'Administração', description: 'Área administrativa.', path: pathname, noIndex: true } };
   }
   if (pathname === '/categorias' || pathname === '/categorias/') {
+    const categories = await loadPublicCategories();
+    const pageUrl = siteUrl('/categorias');
     return {
       status: 200,
       meta: {
         title: 'Categorias de grupos +18 no Telegram',
         description: CATEGORIES_DESCRIPTION,
         path: '/categorias',
-        structuredData: [websiteNode],
+        structuredData: [
+          websiteNode,
+          // Mesmo nó que a CategoriesPage do frontend monta no navegador.
+          {
+            '@type': 'CollectionPage',
+            '@id': `${pageUrl}#webpage`,
+            url: pageUrl,
+            name: 'Categorias de grupos +18 no Telegram',
+            inLanguage: 'pt-BR',
+            mainEntity: {
+              '@type': 'ItemList',
+              numberOfItems: categories.length,
+              itemListElement: categories.map((category, index) => ({
+                '@type': 'ListItem',
+                position: index + 1,
+                name: category.name,
+                url: siteUrl(`/categorias/${encodeURIComponent(category.url)}`),
+              })),
+            },
+          },
+        ],
       },
     };
   }
@@ -242,14 +310,18 @@ async function resolveMeta(pathname) {
     const category = (await loadPublicCategories()).find((item) => item.url === slug);
     if (!category) return notFound;
     const path = `/categorias/${encodeURIComponent(category.url)}`;
+    const title = categoryTitle(category);
+    const description = categoryDescription(category);
+    const groups = (await loadPublicGroups({ refreshMembers: false })).filter((group) => group.categoryUrl === category.url);
     return {
       status: 200,
       meta: {
-        title: categoryTitle(category),
-        description: categoryDescription(category),
+        title,
+        description,
         path,
         structuredData: [
           websiteNode,
+          collectionPageNode({ path, name: title, description, groups }),
           {
             '@type': 'BreadcrumbList',
             itemListElement: [
@@ -294,6 +366,8 @@ async function resolveMeta(pathname) {
             inLanguage: 'pt-BR',
             isPartOf: { '@id': `${SITE_URL}/#website` },
             about: { '@type': 'Thing', name: `Grupo adulto de ${group.category} no Telegram` },
+            // Mesma imagem principal que o frontend declara; só endereços https, como no og:image.
+            ...(/^https:\/\//i.test(group.image || '') ? { primaryImageOfPage: { '@type': 'ImageObject', url: group.image } } : {}),
           },
           {
             '@type': 'BreadcrumbList',
